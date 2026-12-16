@@ -3,34 +3,42 @@ import re
 import threading
 
 from PyQt5 import QtCore
-from PyQt5.QtCore import QObject, QEvent, QTimer, pyqtSignal, pyqtSlot
-from scripts.auto_updater import AutoUpdater, ProgressDialog
-from scripts.database_manager import DatabaseManager
-from scripts.license_manager import LicenseManager
+from PyQt5.QtCore import QObject, QEvent, QTimer
+try:
+    from scripts.auto_updater import AutoUpdater, ProgressDialog
+    from scripts.database_manager import DatabaseManager
+    from scripts.license_manager import LicenseManager
+    from scripts.premium_manager import PremiumTracker
+    from scripts.settings_manager import Settings, SettingsDialog
+    from scripts.threading_ import Signals
+    from scripts.constants import APP_PHOTO, APP_VERSION, MAX_REMINDER_ABOUT_UPGRADE, MAX_NOTE_AMOUNT, APP_NAME, NOTES_DB
+    from scripts.password_manager import PasswordManager
+
+except ImportError:
+    pass
+
 import sys
 
 # import markdown
-from scripts.constants import APP_PHOTO, APP_VERSION, MAX_REMINDER_ABOUT_UPGRADE, MAX_NOTE_AMOUNT, APP_NAME, NOTES_DB
-
-from scripts.password_manager import PasswordManager
-
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QFont, QIcon
 
-from PyQt5.QtWidgets import (QApplication, QMainWindow, QMenuBar, QStatusBar, QToolBar, QWidget,
-                             QTextEdit,
-                             QListWidget,
-                             QListWidgetItem,
-                             QPushButton,
-                             QAction,
-                             QHBoxLayout,
-                             QVBoxLayout,
-                             QMessageBox,
-                             QLineEdit)
-
-from scripts.premium_manager import PremiumTracker
-from scripts.settings_manager import Settings, SettingsDialog
-from scripts.threading import Signals
+from PyQt5.QtWidgets import (
+    QApplication,
+    QMainWindow,
+    QMenuBar,
+    QStatusBar,
+    QToolBar,
+    QWidget,
+    QTextEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QAction,
+    QHBoxLayout,
+    QVBoxLayout,
+    QMessageBox,
+    QLineEdit)
 
 
 class ActivityMonitor(QObject):
@@ -73,7 +81,7 @@ class OnBoardingTracker(QObject):
 
 class NoteApp(QMainWindow):
 
-    def __init__(self, parent: QApplication):
+    def __init__(self, parent: QApplication=None):
         super().__init__()
         self.master = parent
 
@@ -688,7 +696,7 @@ color:#eee;
         if self.settings_manager.autolock_enabled:
             if self.is_premium_user():
                 self._install_autolock_timer()
-    
+
     def _install_autolock_timer(self):
         """Instantiate the autolock timer: This is for when autolock is turned on, everytime the setting is true, whether from settings or from reading from the reg, then this is what instantiates the timer, so that the user doesn't have to restart the app for timer to take effect"""
         self.autolock_timer.timeout.connect(self.lock_app)
@@ -882,7 +890,6 @@ color:#eee;
         self.editor.blockSignals(False)
         self.title_entry.blockSignals(False)
         self.autolock_timer.blockSignals(False)
-
 
     def after_settings_exit(self):
         """After we exit settings, this func will refresh the UI by checking all setting and applying those changes"""
@@ -1232,7 +1239,7 @@ color:#eee;
     def confirm_exit_without_protection(self):
         """Always check when exiting, whether protection is on or not, warn the user to turn on protection if warn if not protected setting is on else, just exit like that."""
         # If warn_if_not_protected is on then check
-        
+
         if self.settings_manager.warn_if_unprotected:
             print("about to warn", self.settings_manager.require_password)
             if not self.settings_manager.require_password:
@@ -1242,13 +1249,25 @@ color:#eee;
                 self.ask_question(
                     "Warning: Not Password Protected",
                     f"Warning: Anyone can access your notes, the next time {APP_NAME} is opened.\n\nAre you sure you want to exit without protection?")
-                
 
     def abouttoquit(self):
         """What to do when user is leaving"""
         self.confirm_exit_without_protection()
         print("bye")
 
+# ===================================
+# API-safe functions
+
+def readonly_all_note_titles():
+    db = DatabaseManager()
+    titles = db.get_all_notes()
+    return [{"id":x['id'],"title":x['title']} for x in titles]
+
+def readonly_get_specific_note(note_id):
+    db = DatabaseManager()
+    note = db.get_note_content(note_id)
+    return {"title":note[0],"content":note[1]}
+    
 
 def main():
     app = QApplication(sys.argv)

@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import QLabel, QProgressBar, QPushButton, QVBoxLayout, QWid
 from PyQt5.QtCore import QMetaObject, Qt
 from concurrent.futures import ThreadPoolExecutor
 import time
-from .threading import Signals
+from .threading_ import Signals
 import re
 import logging
 import requests

@@ -21,6 +21,7 @@ ac.py
 *.key
 .vscode
 *.md
+!docs/**
 !README.md
 *.db
 *.bmtb
@@ -29,5 +30,6 @@ ac.py
 logs/
 __pycache__/
 venv/
+.venv/
 
 !?*_logic.md
