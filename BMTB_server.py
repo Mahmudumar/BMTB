@@ -3,6 +3,7 @@ from flask import Flask, request, jsonify
 
 app = Flask(__name__)
 
+
 @app.route('/api/get-all-note-titles', methods=['GET'])
 def get_all_note_titles():
     # Handle GET requests
@@ -13,9 +14,10 @@ def get_all_note_titles():
             "status": "success", "data": note_app.readonly_all_note_titles()
         }
         return jsonify(data)
-    
+
+
 @app.route('/api/get-note/<auth_key>/<note_id>', methods=['GET'])
-def get_note_content_by_id(auth_key,note_id):
+def get_note_content_by_id(auth_key, note_id):
     # Handle GET requests
     import note_app
     if request.method == 'GET':
@@ -30,7 +32,12 @@ def get_note_content_by_id(auth_key,note_id):
         return jsonify(data)
 
 
-if __name__ == '__main__':
-    app.run(debug=True,port=50122)
-    pass
+@app.route("/")
+def home():
+    return "<h1>You are in BMTB API, tread carefully. " \
+    "Ask user for permissions before accessing my content</h1>"
 
+
+if __name__ == '__main__':
+    app.run(host="localhost", port=21320)
+    pass
