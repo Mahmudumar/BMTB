@@ -14,19 +14,15 @@ from . import Settings
 
 
 class SettingsDialog(QDialog):
+    """Qt settings window for security, autolock, and local API access."""
+
     def __init__(self, db_manager, pman_uninit_class, parent: QMainWindow,
                  api_server=None):
-        """`password_manager_class` must be a fresh uninitialized class. i.e.
+        """Create the dialog with a fresh, uninitialized password-manager class.
 
         ```
-        SettingsDialog(...,password_manager_class = PasswordManager,...)
+        SettingsDialog(..., pman_uninit_class=PasswordManager, ...)
         ```
-        NOT
-
-        ```
-        SettingsDialog(..., password_manger_class = PasswordManager(), ...)
-        ```
-
         """
         super().__init__(parent)
         self.setWindowIcon(QIcon(str(APP_PHOTO)))
@@ -35,7 +31,7 @@ class SettingsDialog(QDialog):
         self.settings_manager = Settings(self.db)
 
         self.password_manager = pman_uninit_class
-        # initialize the class
+        # Keep the class so each password dialog can be a fresh instance.
 
         self.parent_app = parent
         self.api_server = api_server
@@ -155,6 +151,7 @@ class SettingsDialog(QDialog):
         lock.exec()
 
     def manage_autolock_setup(self):
+        """Choose and persist the user's autolock interval."""
         self.autolock_mins = QInputDialog.getItem(
             self, "Autolock After", "Autolock After __ Minutes", ["3", "5", "10", "30", "50"], 1, False)
 
@@ -170,6 +167,7 @@ class SettingsDialog(QDialog):
         self.settings_manager.autolock_enabled = True
 
     def manage_pass_request_at_startup(self):
+        """Set up or remove the password prompt while preserving the vault DEK."""
         self.lock = self.password_manager(self.db, self.settings_manager)
         self.stored_pass_hash = self.lock.get_hashed()
         self.def_pass_hash = self.lock.pass_hash(self.lock.def_password)
@@ -202,7 +200,7 @@ class SettingsDialog(QDialog):
             return
 
     def set_setting(self, widget: QPushButton | QCheckBox):
-        """The objectName of the `widget` must match the setting key. e.g., require_pass_at_startup"""
+        """Persist the setting represented by the widget's object name."""
         obj_name = widget.objectName()
 
         if self.require_password.isChecked():

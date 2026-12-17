@@ -29,22 +29,32 @@ PORT = 21320
 
 
 def _error(message: str, status_code: int):
+    """Build the consistent JSON error envelope used by every route."""
     return jsonify({"status": "error", "error": message}), status_code
 
 
 def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
+    """Create the API transport around an already constructed local service.
+
+    Dependency injection keeps route tests independent from the user's real
+    vault and prevents the HTTP layer from constructing Qt or database UI
+    objects.
+    """
     app = Flask(__name__)
 
     @app.before_request
     def require_loopback():
+        """Reject requests that did not arrive from the local machine."""
         if request.remote_addr not in {"127.0.0.1", "::1"}:
             return _error("Local access only", 403)
         return None
 
     def require_scope(scope: str) -> Callable:
+        """Create a decorator enforcing bearer authentication and one scope."""
         def decorator(handler: Callable) -> Callable:
             @wraps(handler)
             def wrapped(*args, **kwargs):
+                # Authentication happens before the route can touch vault data.
                 authorization = request.headers.get("Authorization", "")
                 scheme, _, token = authorization.partition(" ")
                 if scheme.lower() != "bearer" or not token:
@@ -71,6 +81,7 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
     @app.get("/v1/status")
     @require_scope("notes.titles")
     def status():
+        """Report whether the in-process vault currently has an active DEK."""
         return jsonify({
             "status": "success",
             "data": {
@@ -82,6 +93,7 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
     @app.get("/v1/notes/titles")
     @require_scope("notes.titles")
     def get_all_note_titles():
+        """Return note IDs and titles without exposing note bodies."""
         try:
             return jsonify({"status": "success", "data": service.list_titles()})
         except VaultLockedError:
@@ -92,6 +104,7 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
     @app.get("/v1/notes/search")
     @require_scope("notes.search")
     def search_notes():
+        """Search decrypted titles and bodies for an authorized local client."""
         query = request.args.get("q", "").strip()
         if not query:
             return _error("A non-empty q parameter is required", 400)
@@ -110,6 +123,7 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
     @app.get("/v1/notes/<int:note_id>")
     @require_scope("notes.read")
     def get_note_content_by_id(note_id: int):
+        """Return one decrypted note after the service verifies lock state."""
         try:
             return jsonify({"status": "success", "data": service.get_note(note_id)})
         except VaultLockedError:
@@ -124,6 +138,7 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
     @app.post("/v1/notes")
     @require_scope("notes.create")
     def create_note():
+        """Validate and create a note; encryption is performed by VaultService."""
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             return _error("A JSON object is required", 400)
@@ -145,6 +160,7 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
     @app.patch("/v1/notes/<int:note_id>")
     @require_scope("notes.update")
     def update_note(note_id: int):
+        """Apply a partial title/body update to one existing note."""
         data = request.get_json(silent=True)
         if not isinstance(data, dict) or not data:
             return _error("A non-empty JSON object is required", 400)
@@ -173,6 +189,7 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
     @app.post("/v1/notes/<int:note_id>/append")
     @require_scope("notes.append")
     def append_note(note_id: int):
+        """Append plaintext content; the service re-encrypts the full body."""
         data = request.get_json(silent=True)
         content = data.get("content") if isinstance(data, dict) else None
         if not isinstance(content, str) or not content:
@@ -193,6 +210,10 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
     @app.post("/v1/vault/request-unlock")
     @require_scope("vault.request_unlock")
     def request_unlock():
+        """Ask the Qt thread to show its normal unlock prompt.
+
+        This route never receives a password and never changes the DEK itself.
+        """
         if service.is_unlocked:
             return jsonify({
                 "status": "success",
@@ -213,7 +234,7 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
 
 
 class BMTBServer:
-    """Lifecycle wrapper for the loopback WSGI server."""
+    """Lifecycle wrapper for the loopback WSGI server and vault service."""
 
     def __init__(
         self,
@@ -234,6 +255,7 @@ class BMTBServer:
         self._lifecycle_lock = RLock()
 
     def start(self) -> None:
+        """Bind the loopback listener once and run it on a daemon thread."""
         with self._lifecycle_lock:
             if self._thread and self._thread.is_alive():
                 return
@@ -251,16 +273,20 @@ class BMTBServer:
             self._thread.start()
 
     def unlock(self, dek: bytes) -> None:
+        """Install the active DEK in memory and make the API available."""
         self.service.unlock(dek)
         self.start()
 
     def lock(self) -> None:
+        """Clear API decryption state while leaving local status available."""
         self.service.lock()
 
     def set_unlock_request_handler(self, handler) -> None:
+        """Register the Qt-thread handoff used by the unlock-request route."""
         self.service.set_unlock_request_handler(handler)
 
     def stop(self) -> None:
+        """Clear vault state and shut down the WSGI listener before exit."""
         with self._lifecycle_lock:
             self.service.lock()
             server = self._server
@@ -275,12 +301,15 @@ class BMTBServer:
             thread.join(timeout=3)
 
     def issue_client_token(self, client_id: str, scopes) -> str:
+        """Issue a one-time-visible token for a user-approved local client."""
         return self.registry.issue_token(client_id, scopes)
 
     def list_clients(self):
+        """Return non-secret client IDs and scopes for the Settings UI."""
         return self.registry.list_clients()
 
     def revoke_client(self, client_id: str) -> bool:
+        """Revoke the token currently registered for ``client_id``."""
         return self.registry.revoke(client_id)
 
 

@@ -1,8 +1,10 @@
-"""Don't know why packages are just annoying."""
+"""Persistent Qt settings used by the Thought Book desktop application."""
 from PyQt5.QtCore import QSettings
 
 
 class Settings(QSettings):
+    """Typed accessors for Thought Book's per-user QSettings values."""
+
     REQUIRE_PASSWORD = "security/require_password"
     AUTOLOCK_ENABLED = "security/autolock_enabled"
     AUTOLOCK_MINUTES = "security/autolock_minutes"
@@ -22,6 +24,7 @@ class Settings(QSettings):
     NUMBER_OF_OPENS = "system/number_of_app_opens"
 
     def __init__(self, db=None, parent=None):
+        """Open the ``BM/BMTB`` settings namespace."""
         super().__init__("BM", "BMTB", parent=None)
         self.db = db
         self.master = parent

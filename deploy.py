@@ -1,4 +1,6 @@
 # deploy.py
+"""Build the Windows executable and NSIS installer for Thought Book."""
+
 import os
 import shutil
 from pathlib import Path
@@ -38,6 +40,7 @@ else:
 
 
 def confirm_version(d_i):
+    """Ask which semantic version increment applies to the pending release."""
     start = input(
         "What kind of changes have you made? (0: no changes, 1: major, 2: minor, 3: patch) > "
     )
@@ -184,6 +187,7 @@ output_dir.mkdir(exist_ok=True)
 
 
 def build_exe(script_path="main.py", d_i=deploy_info):
+    """Build the PyInstaller application directory and return its executable."""
     exe_dir = Path("dist")
     exe_dir.mkdir(exist_ok=True)
     cmd = f'pyinstaller --noconfirm -i "{APP_ICON}"'
@@ -204,6 +208,7 @@ def build_exe(script_path="main.py", d_i=deploy_info):
 
 
 def write_nsi(d_i=deploy_info):
+    """Render the NSIS installer template for the selected application version."""
     finished_app_installer = f"{APP_SHORT_NAME}_Installer_{d_i['APP_VERSION']}.exe"
     nsi_path = Path(f"{d_i['APP_NAME']}.nsi")
     with open(nsi_path, "w", encoding="utf-8") as f:
@@ -222,12 +227,14 @@ def write_nsi(d_i=deploy_info):
 
 
 def compile_installer(nsi_path):
+    """Invoke NSIS to compile a generated installer script."""
     subprocess.run(f'makensis "{nsi_path}"')
 
 # Main deployment flow
 
 
 def update_version_number(num):
+    """Replace the application version assignment in constants.py."""
     try:
         with open(f"{scripts.constants.__file__}", "r") as r:
             lines = r.readlines()
@@ -246,6 +253,7 @@ def update_version_number(num):
 
 
 def main():
+    """Run versioning, executable build, installer generation, and packaging."""
     print(
         f"\n{'-'*60}\nMaking {start} changes to the app...\nVersion: {deploy_info['APP_VERSION']}\n{'-'*60}\n")
 

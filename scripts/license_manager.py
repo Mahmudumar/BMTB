@@ -26,6 +26,8 @@ USER_APP_ID = get_device_id(ID_FILE)
 
 
 class LicenseManager:
+    """Validate signed premium licenses and manage optional purchase flows."""
+
     def __init__(self, master=None) -> None:
         """Managing all license related things. 
         This classed is called in the Notes app.
@@ -46,6 +48,7 @@ class LicenseManager:
         # This would wake it up.
 
     def load_and_validate_license(self):
+        """Load the local license and verify its signature and device binding."""
         if not self.license_file.exists():
             logging.error("License file corrupted or missing!")
             self.is_premium = False
@@ -70,7 +73,7 @@ class LicenseManager:
             return False
 
     def activate_license(self, license_data, license_key):
-        """Called ONLY when user enters key """
+        """Validate and persist a license supplied by the user."""
         if self.verify_signature(license_data, license_key):
             self.license_data = license_data
             self.license_key = license_key
@@ -98,8 +101,7 @@ class LicenseManager:
         return self.is_premium
 
     def verify_signature(self, license_data, license_key):
-        """This is a silent function 
-        as opposed to  `activate_license(...)`"""
+        """Silently verify a signed license and its installation device ID."""
         try:
             public_key = serialization.load_pem_public_key(
                 self.public_key.encode())
@@ -136,7 +138,7 @@ class LicenseManager:
         }
 
     def parse_license(self, data):
-        """TODO: decrypt data"""
+        """Extract the signed license payload and signature from stored data."""
         license_dict = data if isinstance(data, dict) else json.loads(data)
         return license_dict["license_data"], license_dict["license_key"]
 
@@ -227,7 +229,7 @@ class LicenseManager:
             logging.error(f"Using stored email: {self.user_email}")
 
     def server_ping_and_price_get(self):
-        """the way to do that is to occasionally delete the file"""
+        """Refresh optional remote license messaging when online features run."""
         # Wake up our server
         
 

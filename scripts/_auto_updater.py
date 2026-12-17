@@ -1,3 +1,5 @@
+"""Legacy updater implementation retained beside the active auto_updater module."""
+
 from PyQt5.QtWidgets import  QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
 from PyQt5.QtCore import QMetaObject, Qt
 from concurrent.futures import ThreadPoolExecutor

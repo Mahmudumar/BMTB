@@ -20,7 +20,7 @@ except ImportError:
 
 import sys
 
-# import markdown
+# Markdown rendering is not currently enabled.
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QFont, QIcon
 
@@ -81,6 +81,8 @@ class OnBoardingTracker(QObject):
 
 
 class NoteApp(QMainWindow):
+    """Main Thought Book window and owner of the vault/API lifecycle."""
+
     api_unlock_requested = QtCore.pyqtSignal()
 
     def __init__(self, parent: QApplication=None):
@@ -89,6 +91,7 @@ class NoteApp(QMainWindow):
 
         self.db = DatabaseManager()
         self.api_server = BMTBServer()
+        # Server-thread requests must cross into Qt through a queued signal.
         self.api_unlock_requested.connect(self.lock_app)
         self.api_server.set_unlock_request_handler(
             self.api_unlock_requested.emit)
@@ -847,6 +850,7 @@ color:#eee;
         self.settings_dialog.exec()
 
     def lock_app(self, optional_msg=""):
+        """Clear the UI and API key, then prompt for the next unlock."""
         self.editor.blockSignals(True)
         self.title_entry.blockSignals(True)
         self.autolock_timer.blockSignals(True)
@@ -891,6 +895,7 @@ color:#eee;
                     self.lock_app_btn.hide()
 
     def unlock_app(self):
+        """Refresh the database/UI and make the current DEK available to API."""
         self.db = DatabaseManager()
         self.refresh_notes_list()
         self._unlock_internal_api()
@@ -1260,13 +1265,16 @@ color:#eee;
                     f"Warning: Anyone can access your notes, the next time {APP_NAME} is opened.\n\nAre you sure you want to exit without protection?")
 
     def abouttoquit(self):
-        """What to do when user is leaving"""
+        """Warn if necessary and stop the local API before the process exits."""
         self.confirm_exit_without_protection()
         self.api_server.stop()
         print("bye")
 
     def _unlock_internal_api(self):
-        """Make the current in-memory vault key available to the local API."""
+        """Make the current in-memory vault key available to the local API.
+
+        API startup failure is intentionally non-fatal to the desktop editor.
+        """
         try:
             self.api_server.unlock(self.lock.crypto.dek)
         except Exception as error:
@@ -1274,20 +1282,23 @@ color:#eee;
             print(f"Local API could not start: {error}")
 
 # ===================================
-# API-safe functions
+# Legacy database helpers; the local HTTP API uses VaultService instead.
 
 def readonly_all_note_titles():
+    """Legacy helper returning note metadata for callers outside the API."""
     db = DatabaseManager()
     titles = db.get_all_notes()
     return [{"id":x['id'],"title":x['title']} for x in titles]
 
 def readonly_get_specific_note(note_id):
+    """Legacy helper returning one note's stored database representation."""
     db = DatabaseManager()
     note = db.get_note_content(note_id)
     return {"title":note[0],"content":note[1]}
     
 
 def main():
+    """Create the Qt application, show Thought Book, and run its event loop."""
     app = QApplication(sys.argv)
     app.setWindowIcon(QIcon(str(APP_PHOTO)))
     window = NoteApp(app)

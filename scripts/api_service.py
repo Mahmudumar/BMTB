@@ -49,7 +49,7 @@ class NoteDecryptionError(Exception):
 
 
 class VaultService:
-    """Thread-safe, read-only access to the unlocked notes vault."""
+    """Thread-safe access to the unlocked vault for API reads and writes."""
 
     def __init__(self, db_path: Path | str = NOTES_DB) -> None:
         self.db_path = Path(db_path)
@@ -60,10 +60,12 @@ class VaultService:
 
     @property
     def is_unlocked(self) -> bool:
+        """Return whether an in-memory DEK is currently available."""
         with self._state_lock:
             return self._dek is not None
 
     def unlock(self, dek: bytes) -> None:
+        """Install the DEK supplied by the already-authenticated Qt session."""
         if not dek:
             raise ValueError("A non-empty data encryption key is required")
         with self._state_lock:
@@ -71,13 +73,16 @@ class VaultService:
             self._unlock_request_pending = False
 
     def lock(self) -> None:
+        """Drop the service's DEK reference so API note access is suspended."""
         with self._state_lock:
             self._dek = None
 
     def set_unlock_request_handler(self, handler) -> None:
+        """Set the callback that hands an unlock request back to the Qt thread."""
         self._unlock_request_handler = handler
 
     def request_unlock(self) -> bool:
+        """Schedule one UI unlock prompt, returning whether it was accepted."""
         with self._state_lock:
             if self._dek is not None or self._unlock_request_pending:
                 return False
@@ -90,6 +95,7 @@ class VaultService:
         return True
 
     def _connect_read_only(self) -> sqlite3.Connection:
+        """Open a query-only connection without creating a missing database."""
         if not self.db_path.exists():
             raise FileNotFoundError(str(self.db_path))
 
@@ -99,6 +105,7 @@ class VaultService:
         return connection
 
     def list_titles(self) -> list[dict[str, object]]:
+        """Return newest-first note IDs and titles while the vault is unlocked."""
         with self._state_lock:
             if self._dek is None:
                 raise VaultLockedError
@@ -111,6 +118,7 @@ class VaultService:
             return [{"id": row["id"], "title": row["title"]} for row in rows]
 
     def get_note(self, note_id: int) -> dict[str, object]:
+        """Load and decrypt one note, raising typed errors for API mapping."""
         with self._state_lock:
             if self._dek is None:
                 raise VaultLockedError
@@ -141,6 +149,7 @@ class VaultService:
             }
 
     def search_notes(self, query: str) -> list[dict[str, object]]:
+        """Search titles and decrypted bodies using case-insensitive matching."""
         query = query.strip().casefold()
         with self._state_lock:
             if self._dek is None:
@@ -174,11 +183,13 @@ class VaultService:
             return results
 
     def _require_unlocked(self) -> bytes:
+        """Return the active DEK or stop the operation with a lock error."""
         if self._dek is None:
             raise VaultLockedError
         return self._dek
 
     def _connect_writable(self) -> sqlite3.Connection:
+        """Open a write connection for parameterized API note mutations."""
         if not self.db_path.exists():
             raise FileNotFoundError(str(self.db_path))
         connection = sqlite3.connect(str(self.db_path))
@@ -187,6 +198,7 @@ class VaultService:
         return connection
 
     def create_note(self, title: str, content: str) -> dict[str, object]:
+        """Encrypt and insert a new note, returning its decrypted API shape."""
         with self._state_lock:
             dek = self._require_unlocked()
             encrypted_content = (
@@ -208,6 +220,7 @@ class VaultService:
         title: str | None = None,
         content: str | None = None,
     ) -> dict[str, object]:
+        """Replace whichever supplied fields are present and return the note."""
         with self._state_lock:
             dek = self._require_unlocked()
             with self._connect_writable() as connection:
@@ -233,6 +246,7 @@ class VaultService:
             return self.get_note(note_id)
 
     def append_note(self, note_id: int, content: str) -> dict[str, object]:
+        """Decrypt, newline-append, re-encrypt, and return one note."""
         with self._state_lock:
             dek = self._require_unlocked()
             with self._connect_writable() as connection:
@@ -277,9 +291,11 @@ class ClientRegistry:
 
     @staticmethod
     def _hash_token(token: str) -> str:
+        """Hash a random bearer token so the raw credential is never persisted."""
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
     def _read(self) -> dict[str, dict[str, object]]:
+        """Read and structurally filter the local client registry file."""
         if not self.path.exists():
             return {}
         try:
@@ -296,11 +312,13 @@ class ClientRegistry:
             return {}
 
     def _loaded_clients(self) -> dict[str, dict[str, object]]:
+        """Load the registry once for stable in-process authentication state."""
         if self._clients is None:
             self._clients = self._read()
         return self._clients
 
     def _write(self, clients: dict[str, dict[str, object]]) -> None:
+        """Atomically replace the registry file after a client change."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary_name = tempfile.mkstemp(
             prefix="api_clients_",
@@ -319,12 +337,14 @@ class ClientRegistry:
 
     @staticmethod
     def _normalise_scopes(scopes: Iterable[str]) -> list[str]:
+        """Validate and deterministically order the requested permissions."""
         normalised = sorted({str(scope).strip() for scope in scopes if str(scope).strip()})
         if not normalised or not set(normalised).issubset(API_SCOPES):
             raise ValueError("Unsupported or empty API scope")
         return normalised
 
     def issue_token(self, client_id: str, scopes: Iterable[str]) -> str:
+        """Create a random token and persist only its hash and scopes."""
         client_id = client_id.strip()
         if not client_id or len(client_id) > 100:
             raise ValueError("Client ID must be between 1 and 100 characters")
@@ -343,6 +363,7 @@ class ClientRegistry:
         return token
 
     def authenticate(self, token: str) -> dict[str, object] | None:
+        """Resolve a presented bearer token without exposing stored hashes."""
         if not token:
             return None
         token_hash = self._hash_token(token)
@@ -358,6 +379,7 @@ class ClientRegistry:
         return None
 
     def list_clients(self) -> list[dict[str, object]]:
+        """Return client metadata without returning token material."""
         with self._lock:
             clients = self._loaded_clients()
             return [
@@ -366,6 +388,7 @@ class ClientRegistry:
             ]
 
     def revoke(self, client_id: str) -> bool:
+        """Remove a client token and report whether that client existed."""
         with self._lock:
             clients = self._loaded_clients()
             if client_id not in clients:

@@ -2,6 +2,8 @@ from PyQt5.QtCore import QSettings
 
 
 class PremiumTracker(QSettings):
+    """Persist premium counters and license metadata in QSettings."""
+
     PREMIUM_REMINDERS_GIVEN = "PremiumTracker/premium_reminders_given"
     PREMIUM_LICENSE_KEY = "PremiumTracker/license_key"
     PREMIUM_NOTE_COUNT = "PremiumTracker/note_count"

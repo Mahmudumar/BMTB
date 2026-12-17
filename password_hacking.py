@@ -1,3 +1,5 @@
+"""Manual encryption round-trip diagnostic using sample, non-user data only."""
+
 import base64
 
 from scripts.password_manager import Cryptography
@@ -6,7 +8,7 @@ a = Cryptography()
 
 DEK = a.generate_new_DEK()
 
-# NOTE: store this
+# Diagnostic output only; never reuse this generated DEK in a real vault.
 salt = a.generate_salt()
 salt_stored = base64.urlsafe_b64encode(salt)
 
@@ -14,14 +16,14 @@ password = "12345"
 
 KEK = a.derive_KEK(password, salt)
 
-# NOTE: store this
+# Diagnostic representation of the salt; real vault configuration is persisted by PasswordManager.
 encDEK = a.encrypt_DEK(KEK, DEK)
 
 print(f"Data Encryption Key: {DEK}")
 print(f"Master Password: {password}")
 print(f"Salt: {salt}")
 print(f"Stored Salt:{salt_stored}")
-# what is derived from pass and salt used to encrypt DEK
+# The KEK is derived from the sample password and salt to wrap the DEK.
 print(f"Key Encryption Key: {KEK}")
 
 
@@ -29,7 +31,7 @@ note = "Hello there"
 print()
 print(f"Note: {note}")
 
-# NOTE: store this
+# Diagnostic ciphertext only; this script must never receive user note content.
 encrypted_note = a.encrypt_note(DEK, note)
 
 

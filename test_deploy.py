@@ -1,5 +1,5 @@
 # test_deploy.py
-# Script to build the executable and create a desktop shortcut on Windows
+"""Legacy quick deployment test for building an executable and shortcut."""
 
 # It is a script that just is for quick test.
 # now we want to make a proper installer with NSIS in a new deploy.py file

@@ -1,3 +1,5 @@
+"""Standalone RSA key-generation experiment; not part of vault startup."""
+
 from Crypto.PublicKey import RSA
 
 def generate_RSA_keys():

@@ -1,11 +1,11 @@
-# icon_maker.py
-# Simple perpetual PNG/JPG → ICO converter
+"""Convert a source image into a multi-size Windows ICO file."""
 
 import sys
 from pathlib import Path
 from PIL import Image
 
 def make_ico(input_path, output_path=None):
+    """Create an ICO containing common Windows icon sizes from one image."""
     input_path = Path(input_path)
     if not input_path.exists():
         print(f"File not found: {input_path}")

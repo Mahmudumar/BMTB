@@ -25,6 +25,8 @@ from .constants import (TNR_BMTB_WEBPAGE, logging, APP_VERSION,
 
 
 class AutoUpdater:
+    """Check for and download signed-by-distribution application updates."""
+
     def get_update_available(self):
         return self.update_available
 
@@ -39,6 +41,7 @@ class AutoUpdater:
             f"{APP_SHORT_NAME}_Latest.exe"
 
     def _check(self, signal: Signals):
+        """Query the configured update service and compare semantic versions."""
         try:
 
             # signal.progress.emit("started")
@@ -87,10 +90,12 @@ class AutoUpdater:
             return None
 
     def cleanup_cancelled_download(self):
+        """Remove a partially downloaded installer, if one exists."""
         if self.installer_path.exists():
             self.installer_path.unlink(missing_ok=True)
 
     def download_update(self, signal: Signals):
+        """Stream the selected installer to the local update directory."""
         if not self.download_url:
             raise RuntimeError("No update URL available")
 
@@ -144,6 +149,7 @@ class AutoUpdater:
             print(f"Deleted {self.installer_path}")
 
     def launch_installer(self, installer_path=""):
+        """Launch the downloaded installer or offer the manual update path."""
         try:
             if installer_path:
                 self.installer_path = installer_path
@@ -184,6 +190,8 @@ class AutoUpdater:
 
 
 class ProgressDialog(QDialog):
+    """Display worker progress and provide a cancellation signal."""
+
     def __init__(self, signal: Signals, parent=None):
         super().__init__(parent=parent)
 
