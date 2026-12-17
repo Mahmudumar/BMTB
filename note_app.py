@@ -81,6 +81,7 @@ class OnBoardingTracker(QObject):
 
 
 class NoteApp(QMainWindow):
+    api_unlock_requested = QtCore.pyqtSignal()
 
     def __init__(self, parent: QApplication=None):
         super().__init__()
@@ -88,6 +89,9 @@ class NoteApp(QMainWindow):
 
         self.db = DatabaseManager()
         self.api_server = BMTBServer()
+        self.api_unlock_requested.connect(self.lock_app)
+        self.api_server.set_unlock_request_handler(
+            self.api_unlock_requested.emit)
         self.settings_manager = Settings(self.db)
         self.premium_tracker = PremiumTracker(self)
         self.autoupdate_checker = AutoUpdater(self)

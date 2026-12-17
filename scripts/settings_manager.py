@@ -280,6 +280,9 @@ class SettingsDialog(QDialog):
             scope_options = [
                 "Titles only (notes.titles)",
                 "Titles and content (notes.titles, notes.read)",
+                "AI search and read (notes.search, notes.read, vault.request_unlock)",
+                "AI create and edit (notes.create, notes.update, notes.append)",
+                "AI full access",
             ]
             scope_choice, accepted = QInputDialog.getItem(
                 self,
@@ -295,6 +298,20 @@ class SettingsDialog(QDialog):
             scopes = ["notes.titles"]
             if scope_choice.startswith("Titles and content"):
                 scopes.append("notes.read")
+            elif scope_choice.startswith("AI search and read"):
+                scopes = ["notes.search", "notes.read", "vault.request_unlock"]
+            elif scope_choice.startswith("AI create and edit"):
+                scopes = ["notes.create", "notes.update", "notes.append"]
+            elif scope_choice == "AI full access":
+                scopes = [
+                    "notes.titles",
+                    "notes.read",
+                    "notes.search",
+                    "notes.create",
+                    "notes.update",
+                    "notes.append",
+                    "vault.request_unlock",
+                ]
 
             try:
                 token = self.api_server.issue_client_token(

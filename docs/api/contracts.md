@@ -25,10 +25,36 @@ currently locked.
 
 `GET /v1/notes/titles` requires `notes.titles`.
 
+### Search notes
+
+`GET /v1/notes/search?q=<query>` requires `notes.search` and searches note
+titles and decrypted content.
+
 ### Get a note
 
 `GET /v1/notes/<note_id>` requires `notes.read` and returns the decrypted note
 content. Stored Fernet ciphertext is never returned to clients.
+
+### Create a note
+
+`POST /v1/notes` requires `notes.create` and accepts a JSON object containing
+`title` and `content`.
+
+### Update a note
+
+`PATCH /v1/notes/<note_id>` requires `notes.update` and accepts `title`,
+`content`, or both.
+
+### Append to a note
+
+`POST /v1/notes/<note_id>/append` requires `notes.append` and accepts a JSON
+object containing `content`.
+
+### Request an unlock
+
+`POST /v1/vault/request-unlock` requires `vault.request_unlock`. It asks the
+desktop UI to display its normal unlock prompt; it never unlocks the vault by
+itself.
 
 ## Errors
 

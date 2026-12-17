@@ -89,6 +89,24 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
         except FileNotFoundError:
             return _error("Notes database is unavailable", 503)
 
+    @app.get("/v1/notes/search")
+    @require_scope("notes.search")
+    def search_notes():
+        query = request.args.get("q", "").strip()
+        if not query:
+            return _error("A non-empty q parameter is required", 400)
+        try:
+            return jsonify({
+                "status": "success",
+                "data": service.search_notes(query),
+            })
+        except VaultLockedError:
+            return _error("Vault is locked", 423)
+        except FileNotFoundError:
+            return _error("Notes database is unavailable", 503)
+        except NoteDecryptionError:
+            return _error("Note content could not be decrypted", 500)
+
     @app.get("/v1/notes/<int:note_id>")
     @require_scope("notes.read")
     def get_note_content_by_id(note_id: int):
@@ -102,6 +120,94 @@ def create_app(service: VaultService, registry: ClientRegistry) -> Flask:
             return _error("Notes database is unavailable", 503)
         except NoteDecryptionError:
             return _error("Note content could not be decrypted", 500)
+
+    @app.post("/v1/notes")
+    @require_scope("notes.create")
+    def create_note():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return _error("A JSON object is required", 400)
+
+        title = data.get("title", "Untitled")
+        content = data.get("content", "")
+        if not isinstance(title, str) or not isinstance(content, str):
+            return _error("title and content must be strings", 400)
+        title = title.strip() or "Untitled"
+
+        try:
+            note = service.create_note(title, content)
+            return jsonify({"status": "success", "data": note}), 201
+        except VaultLockedError:
+            return _error("Vault is locked", 423)
+        except FileNotFoundError:
+            return _error("Notes database is unavailable", 503)
+
+    @app.patch("/v1/notes/<int:note_id>")
+    @require_scope("notes.update")
+    def update_note(note_id: int):
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not data:
+            return _error("A non-empty JSON object is required", 400)
+        if any(key not in {"title", "content"} for key in data):
+            return _error("Only title and content may be updated", 400)
+        if any(not isinstance(value, str) for value in data.values()):
+            return _error("title and content must be strings", 400)
+
+        title = data.get("title")
+        if title is not None:
+            title = title.strip() or "Untitled"
+        try:
+            note = service.update_note(
+                note_id,
+                title=title,
+                content=data.get("content"),
+            )
+            return jsonify({"status": "success", "data": note})
+        except VaultLockedError:
+            return _error("Vault is locked", 423)
+        except NoteNotFoundError:
+            return _error("Note not found", 404)
+        except FileNotFoundError:
+            return _error("Notes database is unavailable", 503)
+
+    @app.post("/v1/notes/<int:note_id>/append")
+    @require_scope("notes.append")
+    def append_note(note_id: int):
+        data = request.get_json(silent=True)
+        content = data.get("content") if isinstance(data, dict) else None
+        if not isinstance(content, str) or not content:
+            return _error("A non-empty content string is required", 400)
+
+        try:
+            note = service.append_note(note_id, content)
+            return jsonify({"status": "success", "data": note})
+        except VaultLockedError:
+            return _error("Vault is locked", 423)
+        except NoteNotFoundError:
+            return _error("Note not found", 404)
+        except FileNotFoundError:
+            return _error("Notes database is unavailable", 503)
+        except NoteDecryptionError:
+            return _error("Note content could not be decrypted", 500)
+
+    @app.post("/v1/vault/request-unlock")
+    @require_scope("vault.request_unlock")
+    def request_unlock():
+        if service.is_unlocked:
+            return jsonify({
+                "status": "success",
+                "data": {"locked": False, "requested": False},
+            })
+        try:
+            requested = service.request_unlock()
+        except Exception:
+            return _error("Unlock request could not be delivered", 503)
+        if not requested:
+            return _error("Unlock request is unavailable", 503)
+        return jsonify({
+            "status": "success",
+            "data": {"locked": True, "requested": True},
+        }), 202
 
     return app
 
@@ -150,6 +256,9 @@ class BMTBServer:
 
     def lock(self) -> None:
         self.service.lock()
+
+    def set_unlock_request_handler(self, handler) -> None:
+        self.service.set_unlock_request_handler(handler)
 
     def stop(self) -> None:
         with self._lifecycle_lock:

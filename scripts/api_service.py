@@ -22,7 +22,17 @@ from cryptography.fernet import Fernet, InvalidToken
 from scripts.constants import HIDDEN_FOLDER, NOTES_DB
 
 
-API_SCOPES = frozenset(("notes.titles", "notes.read"))
+API_SCOPES = frozenset(
+    (
+        "notes.titles",
+        "notes.read",
+        "notes.search",
+        "notes.create",
+        "notes.update",
+        "notes.append",
+        "vault.request_unlock",
+    )
+)
 API_CLIENTS_FILE = HIDDEN_FOLDER / "api_clients.json"
 
 
@@ -45,6 +55,8 @@ class VaultService:
         self.db_path = Path(db_path)
         self._state_lock = RLock()
         self._dek: bytes | None = None
+        self._unlock_request_handler = None
+        self._unlock_request_pending = False
 
     @property
     def is_unlocked(self) -> bool:
@@ -56,10 +68,26 @@ class VaultService:
             raise ValueError("A non-empty data encryption key is required")
         with self._state_lock:
             self._dek = bytes(dek)
+            self._unlock_request_pending = False
 
     def lock(self) -> None:
         with self._state_lock:
             self._dek = None
+
+    def set_unlock_request_handler(self, handler) -> None:
+        self._unlock_request_handler = handler
+
+    def request_unlock(self) -> bool:
+        with self._state_lock:
+            if self._dek is not None or self._unlock_request_pending:
+                return False
+            handler = self._unlock_request_handler
+            if handler is None:
+                return False
+            self._unlock_request_pending = True
+
+        handler()
+        return True
 
     def _connect_read_only(self) -> sqlite3.Connection:
         if not self.db_path.exists():
@@ -111,6 +139,128 @@ class VaultService:
                 "title": row["title"],
                 "content": content,
             }
+
+    def search_notes(self, query: str) -> list[dict[str, object]]:
+        query = query.strip().casefold()
+        with self._state_lock:
+            if self._dek is None:
+                raise VaultLockedError
+
+            with self._connect_read_only() as connection:
+                rows = connection.execute(
+                    "SELECT id, title, content FROM notes ORDER BY id DESC"
+                ).fetchall()
+
+            cipher = Fernet(self._dek)
+            results = []
+            for row in rows:
+                encrypted_content = row["content"] or ""
+                content = ""
+                if encrypted_content:
+                    try:
+                        content = cipher.decrypt(
+                            str(encrypted_content).encode("utf-8")
+                        ).decode("utf-8")
+                    except (InvalidToken, UnicodeDecodeError, ValueError) as error:
+                        raise NoteDecryptionError from error
+
+                title = str(row["title"] or "")
+                if query in title.casefold() or query in content.casefold():
+                    results.append({
+                        "id": row["id"],
+                        "title": title,
+                        "preview": content[:240],
+                    })
+            return results
+
+    def _require_unlocked(self) -> bytes:
+        if self._dek is None:
+            raise VaultLockedError
+        return self._dek
+
+    def _connect_writable(self) -> sqlite3.Connection:
+        if not self.db_path.exists():
+            raise FileNotFoundError(str(self.db_path))
+        connection = sqlite3.connect(str(self.db_path))
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA busy_timeout = 5000")
+        return connection
+
+    def create_note(self, title: str, content: str) -> dict[str, object]:
+        with self._state_lock:
+            dek = self._require_unlocked()
+            encrypted_content = (
+                Fernet(dek).encrypt(content.encode("utf-8")).decode("utf-8")
+                if content
+                else ""
+            )
+            with self._connect_writable() as connection:
+                cursor = connection.execute(
+                    "INSERT INTO notes(title, content, is_markdown) VALUES (?, ?, 1)",
+                    (title, encrypted_content),
+                )
+                note_id = cursor.lastrowid
+            return {"id": note_id, "title": title, "content": content}
+
+    def update_note(
+        self,
+        note_id: int,
+        title: str | None = None,
+        content: str | None = None,
+    ) -> dict[str, object]:
+        with self._state_lock:
+            dek = self._require_unlocked()
+            with self._connect_writable() as connection:
+                row = connection.execute(
+                    "SELECT title, content FROM notes WHERE id=?", (note_id,)
+                ).fetchone()
+                if row is None:
+                    raise NoteNotFoundError
+
+                next_title = row["title"] if title is None else title
+                next_content = row["content"] or ""
+                if content is not None:
+                    next_content = (
+                        Fernet(dek).encrypt(content.encode("utf-8")).decode("utf-8")
+                        if content
+                        else ""
+                    )
+                connection.execute(
+                    "UPDATE notes SET title=?, content=? WHERE id=?",
+                    (next_title, next_content, note_id),
+                )
+
+            return self.get_note(note_id)
+
+    def append_note(self, note_id: int, content: str) -> dict[str, object]:
+        with self._state_lock:
+            dek = self._require_unlocked()
+            with self._connect_writable() as connection:
+                row = connection.execute(
+                    "SELECT title, content FROM notes WHERE id=?", (note_id,)
+                ).fetchone()
+                if row is None:
+                    raise NoteNotFoundError
+
+                existing = ""
+                if row["content"]:
+                    try:
+                        existing = Fernet(dek).decrypt(
+                            str(row["content"]).encode("utf-8")
+                        ).decode("utf-8")
+                    except (InvalidToken, UnicodeDecodeError, ValueError) as error:
+                        raise NoteDecryptionError from error
+
+                combined = f"{existing}\n{content}" if existing else content
+                encrypted = Fernet(dek).encrypt(
+                    combined.encode("utf-8")
+                ).decode("utf-8")
+                connection.execute(
+                    "UPDATE notes SET content=? WHERE id=?",
+                    (encrypted, note_id),
+                )
+
+            return self.get_note(note_id)
 
 
 class ClientRegistry:
