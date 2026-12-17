@@ -1,101 +1,45 @@
+# Thought Book developer documentation
 
-# BM (Bobsi Mo) A System of Interconnected Apps
+Thought Book is a Windows desktop note-taking application. It keeps the notes
+vault on the local machine while providing a controlled, loopback-only API for
+other approved applications in the ecosystem.
 
-## 📝 BM Thought Book (NotesApp)
+This documentation describes the code currently in this repository. It is
+intended for developers maintaining Thought Book, integrating another local
+application, or packaging the application for Windows.
 
-A **simple, secure note-taking application** built with **CustomTkinter**.
-It provides a clean and modern interface for creating, editing, and managing notes with lightweight encryption and password protection.
+## Start here
 
----
+- [Developer guide](DEVELOPER_GUIDE.md): repository map, runtime flow, and
+  maintenance workflow.
+- [Architecture](ARCHITECTURE.md): application layers and the relationship
+  between the Qt UI, vault, database, and local API.
+- [Security model](SECURITY_MODEL.md): encryption, lock state, API tokens,
+  trust boundaries, and security rules.
+- [API contracts](api/contracts.md): current endpoints, scopes, request bodies,
+  response shapes, and errors.
+- [Backup guide](how_to.md): local backup guidance and limitations.
+- [Deployment guide](PROJECT_DOCUMENTATION.md#deployment): packaging notes.
 
-## 🚀 Features
+## Important terminology
 
-* 🗂 **Sidebar navigation** – view and switch between notes quickly.
-* ✍ **Create, edit, and delete notes** with ease.
-* 💾 **Auto-save** while typing (never lose your work).
-* 🔒 **Password protection** for opening the app.
-* 🔑 **Recovery code** support if you forget your password.
-* 🔐 **Light encryption** of note contents.
-* 🎨 **Modern UI** powered by [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter).
+| Term | Meaning |
+| --- | --- |
+| Vault | The local Thought Book notes database and its encryption configuration. |
+| DEK | The Fernet data-encryption key used to encrypt note bodies. |
+| KEK | The key-encryption key derived from the user password and salt. |
+| Local API | The loopback-only HTTP service served by `BMTB_server.py`. |
+| Client token | A bearer credential issued by the Thought Book settings UI to an approved local app. |
+| Scope | A permission attached to a client token. |
 
----
+## Current boundaries
 
-## 🔮 Planned Extensions
+The local API is read/write for the explicitly scoped note operations documented
+in [API contracts](api/contracts.md). It is not a general database API. It does
+not expose the master password, DEK, password hash, SQLite configuration, or
+arbitrary SQL.
 
-* Dark/Light theme toggle.
-* Search and filtering inside the sidebar.
-
----
-
-## 📦 Installation & Usage
-
-1. **Clone this repo**
-
-   ```bash
-   git clone https://github.com/Mahmudumar/thought_book.git
-   cd Thought_Book
-   ```
-
-2. **Install dependencies**
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-   > Required: `customtkinter`, `pyinstaller`, `pywin32`
-
-3. **Deploy the app**
-   Run the deployment script:
-
-   ```bash
-   python deploy.py
-   ```
-
-   This will:
-
-   * Bundle the app into a standalone `.exe` (via PyInstaller).
-   * Create a Desktop shortcut (`NotesApp.lnk`) with a hotkey (default: `Ctrl+Alt+T`).
-
-4. **Launch the app**
-
-   * Use the Desktop shortcut
-   * Or run directly from `dist\Thought Book.exe`.
-
----
-
-## 🔑 First-time Setup
-
-* On first launch, you’ll be asked to **create a password**.
-* You’ll also be prompted to set a **recovery code** (write it down somewhere safe!).
-* Notes are stored in `BMTbnotes.db` and the contents are protected with a light substitution cipher.
-
----
-
-## 🧩 Project Structure
-
-```
-Thought_Book/
-│── deploy.py        # Deployment script (builds exe + shortcut)
-│── main.py     # Main NotesApp source code
-│── utils.py         #SQLite helper
-│── pass.pass        # Stored password hash
-│── recovery.key     # Recovery code hash
-│── README.md        # Project documentation
-│── requirements.txt # Dependencies
-```
-
----
-
-## 👨‍💻 Author
-
-Created by **Umar Mahmud**
-
----
-
-## ⚠️ Notes
-
-* Tested on **Windows only** (due to shortcut + hotkey support).
-* If you rerun `deploy.py`, it cleans old builds and generates a fresh `.exe`.
-* Default hotkey can be changed in `deploy.py`.
-* The `BMTbnotes.db` database is universally stored in your system's appdata folder in `roaming` folder (try pressing Windows + R and then typing `appdata`)
-* For tips on how to backup your notes, [read the docs](./docs/how_to.md)
+The API is local-only. It binds to `127.0.0.1`, and every endpoint requires a
+bearer token with the required scope. “Offline” describes this API transport;
+the desktop application still contains separate optional online functionality
+for licensing, feedback, and software updates.

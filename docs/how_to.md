@@ -1,27 +1,49 @@
+# How to use and back up Thought Book data
 
-## How to backup notes
-When you want to back up your notes, you can follow these simple steps:
+## Local data location
 
-1. Download and install Google Drive for desktop.
+Thought Book stores its data under:
 
-2. Go to the `roaming` folder in `appdata` of your computer.
+```text
+%APPDATA%\BM\Thought Book\
+```
 
-    - can't find the roaming folder? Just press Windows + R and type `appdata`. Then press enter.
-    ![alt text](./imgs/image.png)
+The primary database is `BMTbnotes.db`. API client metadata is stored separately
+under the hidden `.bmtb` directory.
 
-    - This will open the appdata folder which you can enter the `Roaming` folder from.
-    ![alt text](./imgs/image-1.png)
+## Backing up the vault
 
-3. Find the `Thought Book` folder and right click that and click on show more options.
+1. Close Thought Book completely.
+2. Copy the entire `Thought Book` directory to a trusted backup location.
+3. Protect the backup location with the same care as the original machine.
+4. Restore the entire directory together when recovering the application.
 
-![alt text](./imgs/image-3.png)
+Do not copy only selected rows or edit the SQLite file manually. The database
+contains the encrypted DEK configuration required to decrypt note bodies.
 
-4. Then click on the Backup or Sync this folder option.
+## Backup security
 
-![alt text](./imgs/image-5.png)
+The database is not a substitute for a protected backup location. Anyone who
+obtains the database and can attack the user's password may attempt offline
+password guessing. Use a strong, unique password and protect backup copies with
+Windows account and disk encryption controls.
 
-## Notes
-* **All notes' content are encrypted in the database using a simple caesar cipher**
+The current schema encrypts note bodies with Fernet. Note titles and some
+metadata remain readable SQLite values. Treat the complete database as
+sensitive.
 
-* The backup process requires internet connection and the `Thought Book` folder is less than 1MB depending on what's inside. If you want to backup only the `BMTbnotes.db` you can backup only that instead of the entire folder.
+## API client tokens
 
+Client tokens are not stored in the notes database. They are managed in the
+Thought Book Settings dialog and persisted as hashes in `.bmtb\api_clients.json`.
+The raw token is shown once. If it is lost, revoke or replace the client entry
+and issue a new token.
+
+Never place a client token in source control, a public log, an issue, or a
+shared backup that is not intended for the client application.
+
+## Recovery limitation
+
+The application does not provide a server-side password recovery mechanism. If
+the vault password is forgotten, encrypted note bodies cannot be recovered
+through the local API. Keep backups and password hints secure and useful.
