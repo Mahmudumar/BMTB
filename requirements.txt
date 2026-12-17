@@ -2,3 +2,6 @@ pywin32
 pyinstaller
 PyQt5
 Flask
+cryptography
+pycryptodome
+requests

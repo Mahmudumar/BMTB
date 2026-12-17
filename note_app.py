@@ -39,7 +39,7 @@ from PyQt5.QtWidgets import (
     QHBoxLayout,
     QVBoxLayout,
     QMessageBox,
-    QLineEdit)
+    QLineEdit, QSplitter, QSizePolicy)
 
 
 class ActivityMonitor(QObject):
@@ -393,35 +393,6 @@ Instead, lock all your notes in {APP_NAME}.""")
             self.refresh_notes_list()
             self._unlock_internal_api()
 
-            a = QMessageBox(self)
-            a.setWindowTitle("Well Done and Welcome")
-            a.setText(
-                f"Welcome to {APP_NAME}!")
-            a.setIcon(a.Icon.Information)
-            a.addButton("Start Writing", a.ButtonRole.AcceptRole)
-            a.exec()
-
-            self.settings_manager.onbrd_stps_completed += 1
-            self.begin_onboarding("congrat")
-
-        elif "congrat" == next_step:
-            self.title_entry.blockSignals(False)
-            self.editor.blockSignals(False)
-            self.editor.setPlaceholderText("Think...")
-            if not self.is_premium_user():
-                a = QMessageBox(self)
-                a.setWindowTitle(f"Support {APP_NAME}")
-                a.setText(
-                    f"Before you go on, consider supporting the cause of creating more offline-friendly and private software for people with unreliable internet and people who want privacy.")
-                a.setIcon(a.Icon.Information)
-                support = a.addButton(
-                    f"Support {APP_NAME}", a.ButtonRole.YesRole)
-                support.clicked.connect(self.open_license_buy)
-                a.addButton("Skip", a.ButtonRole.NoRole)
-                a.exec()
-
-            self.settings_manager.onbrd_stps_completed += 1
-
     def get_all_notes_with_contents(self):
         """for search"""
         self.notes = self.db.get_all_notes_with_content()
@@ -482,8 +453,15 @@ Instead, lock all your notes in {APP_NAME}.""")
         sidebar_layout.setContentsMargins(0, 0, 0, 0)
         sidebar_layout.setSpacing(0)
 
+        self.notes_toggle_btn = QPushButton("☰")
+        self.notes_toggle_btn.setToolTip("Hide or show the notes list")
+        self.notes_toggle_btn.clicked.connect(self.toggle_notes_sidebar)
+        sidebar_layout.addWidget(self.notes_toggle_btn)
+
         notes_list_sidebar = QWidget()
-        notes_list_sidebar.setFixedWidth(250)
+        notes_list_sidebar.setMinimumWidth(160)
+        notes_list_sidebar.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
+        self.notes_list_sidebar = notes_list_sidebar
 
         notes_list_sidebar_layout = QVBoxLayout(notes_list_sidebar)
         notes_list_sidebar_layout.setContentsMargins(0, 0, 0, 0)
@@ -558,7 +536,11 @@ Instead, lock all your notes in {APP_NAME}.""")
         sidebar_layout.addWidget(self.settings_button)
 
         main_layout.addWidget(sidebar)
-        main_layout.addWidget(notes_list_sidebar)
+
+        # The splitter lets users resize the notes list without affecting note content.
+        self.notes_splitter = QSplitter(Qt.Horizontal, self)
+        self.notes_splitter.setChildrenCollapsible(False)
+        self.notes_splitter.addWidget(notes_list_sidebar)
 
         # ===========================
         # Workspace
@@ -566,6 +548,8 @@ Instead, lock all your notes in {APP_NAME}.""")
 
         workspace = QWidget()
         self.stack = QVBoxLayout(workspace)
+        self.stack.setContentsMargins(0, 0, 0, 0)
+        self.stack.setSpacing(0)
 
         # Editor
 
@@ -586,12 +570,16 @@ Instead, lock all your notes in {APP_NAME}.""")
         self.editor.setFontPointSize(self.main_text_size)
         self.editor.setFont(self.editor_font)
 
+        self.title_entry.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.editor.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.stack.addWidget(self.title_entry)
-        self.stack.addWidget(self.editor)
+        self.stack.addWidget(self.editor, 1)
 
-        # workspace_layout.addWidget(self.stack)
-
-        main_layout.addWidget(workspace)
+        self.notes_splitter.addWidget(workspace)
+        self.notes_splitter.setStretchFactor(0, 0)
+        self.notes_splitter.setStretchFactor(1, 1)
+        self.notes_splitter.setSizes([250, 900])
+        main_layout.addWidget(self.notes_splitter, 1)
 
         # ===========================
         # Central Widget
@@ -700,6 +688,14 @@ color:#eee;
 
         self.statusArea.addPermanentWidget(self.enablePassword)
         self.statusArea.addPermanentWidget(self.enableAutolock)
+
+    def toggle_notes_sidebar(self):
+        """Hide or restore the notes list while keeping its contents intact."""
+        visible = self.notes_list_sidebar.isVisible()
+        self.notes_list_sidebar.setVisible(not visible)
+        self.notes_toggle_btn.setToolTip(
+            "Show the notes list" if visible else "Hide the notes list"
+        )
 
     def start_autolock_engine(self):
         # Autolock Timer
