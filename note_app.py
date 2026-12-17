@@ -5,6 +5,7 @@ import threading
 from PyQt5 import QtCore
 from PyQt5.QtCore import QObject, QEvent, QTimer
 try:
+    from BMTB_server import BMTBServer
     from scripts.auto_updater import AutoUpdater, ProgressDialog
     from scripts.database_manager import DatabaseManager
     from scripts.license_manager import LicenseManager
@@ -86,6 +87,7 @@ class NoteApp(QMainWindow):
         self.master = parent
 
         self.db = DatabaseManager()
+        self.api_server = BMTBServer()
         self.settings_manager = Settings(self.db)
         self.premium_tracker = PremiumTracker(self)
         self.autoupdate_checker = AutoUpdater(self)
@@ -382,6 +384,7 @@ Instead, lock all your notes in {APP_NAME}.""")
             self.lock_app_btn.setStyleSheet("")
             self.lock_app_btn.clicked.connect(self.lock_app)
             self.refresh_notes_list()
+            self._unlock_internal_api()
 
             a = QMessageBox(self)
             a.setWindowTitle("Well Done and Welcome")
@@ -834,7 +837,7 @@ color:#eee;
 
     def open_settings_dialog(self):
         self.settings_dialog = SettingsDialog(
-            self.db, PasswordManager, parent=self)
+            self.db, PasswordManager, parent=self, api_server=self.api_server)
         self.settings_dialog.accepted.connect(self.after_settings_exit)
         self.settings_dialog.rejected.connect(self.after_settings_exit)
         self.settings_dialog.exec()
@@ -847,6 +850,7 @@ color:#eee;
         self.editor.clear()
         self.title_entry.clear()
         self.current_note_id = None
+        self.api_server.lock()
         self.lock.lock_DEK()
 
         # make a new instance so that any data saved from the
@@ -885,6 +889,7 @@ color:#eee;
     def unlock_app(self):
         self.db = DatabaseManager()
         self.refresh_notes_list()
+        self._unlock_internal_api()
         # self.refresh_actions_UI()
         self.editor.setFocus()
         self.editor.blockSignals(False)
@@ -1253,7 +1258,16 @@ color:#eee;
     def abouttoquit(self):
         """What to do when user is leaving"""
         self.confirm_exit_without_protection()
+        self.api_server.stop()
         print("bye")
+
+    def _unlock_internal_api(self):
+        """Make the current in-memory vault key available to the local API."""
+        try:
+            self.api_server.unlock(self.lock.crypto.dek)
+        except Exception as error:
+            # API availability must never prevent the desktop app from opening.
+            print(f"Local API could not start: {error}")
 
 # ===================================
 # API-safe functions
